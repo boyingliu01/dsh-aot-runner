@@ -249,7 +249,34 @@ function main() {
 
   if (argv.includes('--save')) {
     fs.mkdirSync(path.dirname(OUT), { recursive: true })
-    fs.appendFileSync(OUT, `${JSON.stringify(m)}\n`)
+    // 去重：状态没变就不再追加。
+    //
+    // 首版计划任务每 30 分钟跑一次、跑满 8 小时，于是同一批数字被写了 15 遍，
+    // 17 条记录里只有 2 个不同状态。后果不只是文件变大 ——
+    // **「记录数」会被误读成「观测次数」**，而这正是本项目反复强调的
+    // 「别把采集次数当证据」。
+    //
+    // 判据用会影响结论的字段，排除 collectedAt（它必然每次都不同）。
+    const fp = (r) => JSON.stringify([
+      r.repo.stars, r.repo.forks,
+      r.traffic?.views?.total, r.traffic?.views?.uniques,
+      r.traffic?.clones?.total, r.traffic?.clones?.uniques,
+      r.discussions.map((d) => d.comments), r.npmWeekDownloads,
+    ])
+    let prev = null
+    if (fs.existsSync(OUT)) {
+      const lines = fs.readFileSync(OUT, 'utf8').trim().split(String.fromCharCode(10)).filter(Boolean)
+      for (let i = lines.length - 1; i >= 0; i -= 1) {
+        try { prev = JSON.parse(lines[i]); break } catch { /* 跳过坏行 */ }
+      }
+    }
+    if (prev !== null && fp(prev) === fp(m)) {
+      console.log('')
+      console.log('指标与上一条相同，未追加（避免把采集次数当成观测次数）')
+      return
+    }
+    fs.appendFileSync(OUT, `${JSON.stringify(m)}
+`)
     console.log('')
     console.log(`已追加到 ${path.relative(REPO, OUT)}`)
   }
