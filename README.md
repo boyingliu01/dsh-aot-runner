@@ -635,6 +635,23 @@ cp: cannot create regular file 'plugin/bin/dsh-aot-runner.exe': Device or resour
 
 > **5 条里有 4 条，第一直觉都指向了错误的方向。**
 
+### 🧰 可以拿走用的：`bench-verdict`
+
+上面这套判据被抽成了一个**零依赖、可整文件复制**的模块：
+
+[`lib/bench-verdict.README.md`](lib/bench-verdict.README.md) ——
+把一组性能样本判定成 `MEASURED` / `GAIN_CONSISTENT` / `UNRELIABLE` 三态。
+
+```js
+import { aggregate } from './bench-verdict.mjs'
+const v = aggregate(rounds)
+if (v.verdict === 'UNRELIABLE') console.log('测不出来，重跑')   // 而不是报一个假数字
+```
+
+它**不含任何与本项目相关的东西** —— 任何「A 方案 vs B 方案」的对比都能用。
+主流基准库（benchmark.js / tinybench / mitata）给你数字，但不告诉你
+「这个数字该不该信」；这个模块补的就是那一步。
+
 📄 **面向外部的发布稿（中文）**：
 [`docs/articles/2026-11-26-我的基准测试说我的代码慢了20ms.md`](docs/articles/2026-11-26-我的基准测试说我的代码慢了20ms.md) · [已发布](https://juejin.cn/post/7712783109374869558)
 —— 同样的教训，写成给不熟悉本项目的人看的样子。**如果你只想读一篇，读这个。**
@@ -710,7 +727,7 @@ cp: cannot create regular file 'plugin/bin/dsh-aot-runner.exe': Device or resour
 | 契约分支覆盖率门禁自测 | `test/contract-coverage-check-verify.js` | 23 |
 | 观测器逻辑 | `test/aot-observe-verify.js` | 17 |
 | 发布阻断门禁 | `test/release-npm-gate-verify.js` | 13 |
-| 三态判定库 | `test/bench-verdict-verify.js` | 12 |
+| 三态判定库 | `test/bench-verdict-verify.js` | 15 |
 | pre-push 钩子 | `test/pre-push-shim-verify.js` | 12 |
 | 覆盖率汇总槽位 | `test/coverage-summary*.mjs` | 11 |
 | 契约指纹 | `test/contract-fingerprint-verify.js` | 10 |

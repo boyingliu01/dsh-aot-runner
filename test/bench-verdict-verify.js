@@ -164,3 +164,62 @@ test('bench-verdict：判据阈值可覆盖，便于不同机器调整', async (
   const v = aggregate([noisyRound()], { dispersionLimit: 30 });
   assert.strictEqual(v.verdict, VERDICT.MEASURED, '放宽阈值后应走 MEASURED 路径');
 });
+
+/**
+ * 2026-12-01 新增：跨轮方向矛盾的回归测试。
+ *
+ * ## 这个缺陷是怎么被发现的
+ *
+ * 不是从代码里看出来的，是**证伪尝试**抓到的：我构造了一组「三轮方向各异」
+ * 的假数据，想验证库会不会误判，结果它返回了 `MEASURED` + 12% 收益。
+ *
+ * 根因：原 `aggregate` 只要存在**一轮**单轮可信就返回 MEASURED，
+ * 完全不看其他轮次说的是不是同一件事。而单轮离散度只证明
+ * 「那一轮测干净了」，不证明「各轮结论一致」。
+ *
+ * 最坏的情形是 `[−60%, +60%]` 两轮都可信 → `MEASURED` + `gainPct: 0`，
+ * 读起来像「测得很准，收益为零」，实际是「测量本身互相否定」。
+ *
+ * 这与本模块的立场（宁可 UNRELIABLE，不给方向错误的确定结论）直接冲突，
+ * 所以必须锁住。
+ */
+test('bench-verdict：跨轮方向矛盾时不得报 MEASURED', async () => {
+  const { aggregate, VERDICT } = await load();
+
+  // 每一轮单轮离散度都达标，但方向完全不同
+  const contradictory = [
+    { gainPct: 45, dispNode: 3, dispAot: 3, nodeP50: 100, aotP50: 55, fails: 0 },
+    { gainPct: -30, dispNode: 4, dispAot: 4, nodeP50: 100, aotP50: 130, fails: 0 },
+    { gainPct: 12, dispNode: 5, dispAot: 5, nodeP50: 100, aotP50: 88, fails: 0 },
+  ];
+  const v = aggregate(contradictory);
+  assert.notStrictEqual(v.verdict, VERDICT.MEASURED, '方向矛盾时不能声称 MEASURED');
+  assert.strictEqual(v.gainPct, null, '结论不成立时不得给出收益比例');
+});
+
+test('bench-verdict：两轮都可信但方向相反 → UNRELIABLE，且不给 0% 冒充结论', async () => {
+  const { aggregate, VERDICT } = await load();
+
+  const flipped = [
+    { gainPct: -60, dispNode: 3, dispAot: 3, nodeP50: 100, aotP50: 160, fails: 0 },
+    { gainPct: 60, dispNode: 3, dispAot: 3, nodeP50: 100, aotP50: 40, fails: 0 },
+  ];
+  const v = aggregate(flipped);
+
+  assert.strictEqual(v.verdict, VERDICT.UNRELIABLE);
+  // 关键：中位数恰为 0，若照常返回会被读成「收益为零」这个确定结论
+  assert.strictEqual(v.gainPct, null, '方向相反时中位数 0 是假结论，必须返回 null');
+  assert.strictEqual(v.netMs, null);
+});
+
+test('bench-verdict：多轮方向一致时仍正常给 MEASURED（不因新判据误伤）', async () => {
+  const { aggregate, VERDICT } = await load();
+
+  const consistent = [
+    { gainPct: 59.3, dispNode: 8, dispAot: 2, nodeP50: 156, aotP50: 63, fails: 0 },
+    { gainPct: 59.1, dispNode: 7, dispAot: 3, nodeP50: 157, aotP50: 64, fails: 0 },
+  ];
+  const v = aggregate(consistent);
+  assert.strictEqual(v.verdict, VERDICT.MEASURED, '方向一致时不应被新判据拦下');
+  assert.ok(v.gainPct > 58 && v.gainPct < 60);
+});
