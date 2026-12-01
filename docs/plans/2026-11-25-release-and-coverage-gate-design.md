@@ -88,10 +88,27 @@ issue 未记录的两个事实：
 | 不做 | 理由 |
 |---|---|
 | 阻塞 A（上游 discussion 推进） | 对外沟通，非代码；issue 自称「项目自己修不了」 |
-| §四（重评估无补丁接缝、SECURITY.md、代码签名） | 探索性，与本 sprint 两块无依赖 |
+| §四（重评估无补丁接缝、SECURITY.md、代码签名） | 探索性，与本 sprint 两块无依赖。**「无补丁接缝」已于 2026-12-01 关闭 —— 架构上不存在，见下方补注** |
 | 补打 v0.2.5/6/7 | 会造出没有构建验证的空 Release，是噪声 |
 | 一次做到「分支区间 ≥40%」 | issue 原文是「棘轮」= 逐步抬高；本次先建机制 |
 | 重做 IpcChannel 接缝 | 已存在且抓过真 bug，无缺口 |
+
+---
+
+> [!note] 补注（2026-12-01）：§四「重评估无补丁接缝」已关闭
+>
+> 本条原写作「探索性，待评估」。2026-12-01 复核上游源码后确认**架构上不存在这条路**，
+> 不是「还没试」而是「试了也不会有」：
+>
+> - `launchWindowsJob(spec, targetEnv, internals = {})` —— 形参存在
+> - 函数体 `internals.runnerInvocation ?? spawnRunnerInvocation()` —— 消费点存在
+> - 唯独调用处 `launchWindowsJob(spec, env)` 不传
+>
+> `internals` 是**唯一**的注入通道，没有别的扩展点（已核实 `lib/index.js` 全文，
+> `managedRunnerSeams` / `LocalSubprocessInternals` 出现 0 次）。
+> 所以在补丁之外不存在「也能生效」的路径。
+>
+> 结论：**该探索项删除**，不要再投入。上游修复前，打补丁是唯一方式。
 
 ---
 
